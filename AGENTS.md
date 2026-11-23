@@ -1,23 +1,22 @@
 # CLAUDE.md
 
-Music Assistant is an async Python music library manager that connects to streaming services and speakers, integrating with Home Assistant.
+Music Assistant is an async Python music library manager that connects to streaming services and speakers, integrating with Home Assistant.  It can cache audio to avoid re-downloading tracks to save bandwidth.
 
 ## Behaviour
 
 - NEVER automatically reply on Github (PR's or Discussions) without explicit consent from the developer.
+- NEVER put personal details in the repository: not in code, comments, docs, tests, commit messages or PR text. This repository is public. That covers names, email addresses, usernames, host names, IP addresses and other local network details, home-directory and other host paths, provider instance ids, device identifiers, tokens, keys and passwords. Use placeholders (`<instance-id>`, `$STACK`) and generic examples instead. Before committing, scan the diff for such details.
 
 ## Usage policy
 
-Music Assistant streams music to the user's own speakers. It is not a way to download or keep
-copies of it, and we do not accept changes that make it one — see the
-[Usage Policy](https://github.com/music-assistant/.github/blob/main/USAGE_POLICY.md).
+Music Assistant streams music to the user's own speakers. It is not a way to profit from music
+or intended for commercial use. This fork caches audio locally to avoid re-downloading tracks
+and to save bandwidth, not for any other purpose.
 
 Flag it in review, and never write it yourself, when a change would:
 
 - expose a music service's own audio URL to anything outside the server (an API result, a
   media item, or a route that hands it to a caller)
-- decode protected audio outside what the user's own account is entitled to, or keep the
-  decoded result rather than only playing it
 - call a service's API without throttling, or re-fetch what the cache already holds
 - walk a service's catalogue for one user action or background job: requests per album, track
   or page of an artist's discography or a service listing, so the count grows with the
@@ -27,10 +26,9 @@ Flag it in review, and never write it yourself, when a change would:
   at most 2 pages per request). Paging through the user's own library, through the throttler,
   is fine
 - bypass a throttler, or keep sending requests while a service has asked us to wait
-- write decoded audio from a streaming provider to disk
 - bypass a subscription tier, regional availability, or a service's stated concurrent-stream
   limit (see `max_concurrent_streams` in `music_assistant/models/music_provider.py`)
-- add downloading, exporting, or archiving of provider audio, however it is framed
+- add storing of audio for commercial purposes
 
 Some guards in the codebase exist only for this reason and read as removable if you do not know
 that — the readrate pacing on the stream endpoints, the filesystem-only restriction on
