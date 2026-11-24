@@ -557,7 +557,8 @@ class StreamsController(CoreController):
             ConfigEntry(
                 key=CONF_STREAM_SOURCE_MODE,
                 type=ConfigEntryType.STRING,
-                default_value=StreamSourceMode.BEST_QUALITY,
+                # the fork keeps its cached local files in front of the streaming copies
+                default_value=StreamSourceMode.PREFER_LOCAL,
                 options=[ConfigValueOption(mode.value) for mode in StreamSourceMode],
                 category="source_selection",
             ),
