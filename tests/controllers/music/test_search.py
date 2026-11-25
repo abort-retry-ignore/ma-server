@@ -31,6 +31,7 @@ from music_assistant.controllers.music.constants import (
     SEARCH_CACHE_EXPIRATION_LOCAL_PROVIDER,
     SEARCH_CACHE_EXPIRATION_STREAMING_PROVIDER,
 )
+from music_assistant.controllers.music.play_memory import PlayMemory
 from music_assistant.helpers.throttle_retry import _give_up
 from music_assistant.models.music_provider import MusicProvider
 from tests.common import set_music_source_access
@@ -131,6 +132,7 @@ def _make_controller(providers: list[Mock]) -> MusicController:
     controller.domain = "music"
     controller.logger = logging.getLogger(__name__)
     controller.search_library = AsyncMock(return_value=SearchResults())  # type: ignore[method-assign]
+    controller.play_memory = PlayMemory(mass)
     return controller
 
 
