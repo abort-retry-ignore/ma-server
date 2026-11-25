@@ -62,6 +62,7 @@ from music_assistant_models.errors import (
 )
 from music_assistant_models.media_items import Album, AudioFormat, Playlist, Track
 from music_assistant_models.player_queue import PlayLogEntry
+from music_assistant_models.streamdetails import StreamDetails
 
 from music_assistant.constants import (
     CONF_CROSSOVER_FREQUENCY,
@@ -182,6 +183,7 @@ from music_assistant.helpers.ffmpeg import (
     get_ffmpeg_overlay_stream,
     get_ffmpeg_stream,
     mask_ffmpeg_log,
+    redact_audio_urls,
     seeks_by_byte_offset,
 )
 from music_assistant.helpers.mp3 import (
@@ -214,7 +216,7 @@ if TYPE_CHECKING:
     )
     from music_assistant_models.player_queue import PlayerQueue
     from music_assistant_models.queue_item import QueueItem
-    from music_assistant_models.streamdetails import StreamDetails, TailOverlap
+    from music_assistant_models.streamdetails import TailOverlap
 
     from music_assistant.controllers.players.audio_source_sessions import AudioSourceSession
     from music_assistant.controllers.streams.audio_analysis import (
@@ -4204,6 +4206,8 @@ class StreamsAudio:
         # the busy candidates whose account plays outside Music Assistant, which can start
         # at once if their provider lets the stream take the account over
         playing_elsewhere_instances: set[str] = set()
+        invalidated_cache_entries: set[tuple[str, str]] = set()
+        retried_cache_streams: set[tuple[str, str]] = set()
         final_pass = False
         last_capacity_error: ProviderStreamLimitError | None = None
         last_failed_streamdetails: StreamDetails | None = None
@@ -4409,6 +4413,33 @@ class StreamsAudio:
                 queue_item.streamdetails = None
             except AudioError:
                 provider = self.mass.get_provider(streamdetails.provider)
+                cache_key = (streamdetails.provider, streamdetails.item_id)
+                invalidate_cache = getattr(provider, "invalidate_cached_stream", None)
+                if (
+                    streamdetails.stream_type == StreamType.LOCAL_FILE
+                    and cache_key not in invalidated_cache_entries
+                    and callable(invalidate_cache)
+                ):
+                    invalidated_cache_entries.add(cache_key)
+                    if await invalidate_cache(streamdetails):
+                        self.logger.warning(
+                            "Cached audio for %s failed; retrying the source", queue_item.name
+                        )
+                        queue_item.streamdetails = None
+                        continue
+                fallback_stream = getattr(provider, "fallback_failed_stream", None)
+                if (
+                    streamdetails.stream_type == StreamType.CUSTOM
+                    and cache_key not in retried_cache_streams
+                    and callable(fallback_stream)
+                ):
+                    retried_cache_streams.add(cache_key)
+                    if isinstance(fallback := await fallback_stream(streamdetails), StreamDetails):
+                        self.logger.warning(
+                            "Cached stream for %s failed; retrying the source", queue_item.name
+                        )
+                        queue_item.streamdetails = fallback
+                        continue
                 if (
                     isinstance(queue_item.media_item, Track)
                     and provider is not None
@@ -4822,7 +4853,10 @@ class StreamsAudio:
                 raise
             # dump the last 10 lines of the log in case of an unclean exit
             logger.warning(mask_ffmpeg_log("\n".join(list(ffmpeg_proc.log_history)[-10:])))
-            raise AudioError(f"Error while streaming: {err}") from err
+            error_text = redact_audio_urls(str(err))
+            if error_text != str(err):
+                raise AudioError(f"Error while streaming: {error_text}") from None
+            raise AudioError(f"Error while streaming: {error_text}") from err
         finally:
             for fd in pass_fds:
                 os.close(fd)
@@ -5295,6 +5329,11 @@ class StreamsAudio:
                 )
             else:
                 stream_prov = self._issuing_stream_provider(streamdetails)
+                seekable_source = getattr(stream_prov, "get_seekable_stream_source", None)
+                if seek_position > 0 and callable(seekable_source):
+                    source = seekable_source(streamdetails)
+                    if isinstance(source, str) and source:
+                        return source, seek_position, extra_input_args
                 audio_source = stream_prov.get_audio_stream(
                     streamdetails, seek_position=seek_position if streamdetails.can_seek else 0
                 )

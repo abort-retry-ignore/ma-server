@@ -22,7 +22,7 @@ from ytmusicapi.exceptions import YTMusicError, YTMusicServerError
 from ytmusicapi.models.content.enums import PlaylistSortOrder
 
 from music_assistant.constants import MASS_LOGGER_NAME
-from music_assistant.helpers.throttle_retry import ThrottlerManager, throttle_with_retries
+from music_assistant.helpers.throttle_retry import Throttler, ThrottlerManager, throttle_with_retries
 from music_assistant.models.music_provider import ARTIST_ALBUMS_LIMIT
 from music_assistant.providers.ytmusic.constants import (
     UPLOAD_ALBUM_ID_PREFIX,
@@ -32,6 +32,9 @@ from music_assistant.providers.ytmusic.constants import (
 
 # subset of ytmusicapi's accepted search filters that we use
 YTMSearchFilter = Literal["artists", "albums", "songs", "videos", "playlists", "podcasts"]
+
+# yt-dlp resolves stream urls outside ytmusicapi, so it gets a throttle of its own
+YTM_STREAM_THROTTLER = Throttler(rate_limit=1, period=1)
 
 
 async def get_artist(
