@@ -66,6 +66,15 @@ PLAYLIST_COUNT_PAUSE: Final = 1.0
 PLAYLIST_COUNT_INTERVAL: Final = 1800
 PLAYLIST_COUNT_MAX_AGE: Final = 6 * 3600
 
+# playlist cache: how long after start the first run is, how often it repeats, how long to
+# wait between reads and downloads (and longer after a failure), and the user the saves run as
+PLAYLIST_CACHE_START_DELAY: Final = 120
+PLAYLIST_CACHE_INTERVAL_HOURS: Final = 12
+PLAYLIST_CACHE_SCAN_PAUSE: Final = 1.0
+PLAYLIST_CACHE_TRACK_PAUSE: Final = 3.0
+PLAYLIST_CACHE_FAILED_PAUSE: Final = 15.0
+PLAYLIST_CACHE_USER: Final = "playlist-cache"
+
 # rebuild the library index this long after the last library change
 INDEX_REBUILD_DELAY: Final = 3.0
 

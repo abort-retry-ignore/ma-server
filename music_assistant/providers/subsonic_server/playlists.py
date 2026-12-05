@@ -99,8 +99,8 @@ class PlaylistBook:
     async def rows(self) -> list[Mapping[str, Any]]:
         """Return the playlists to show: MA's own, and Apple/YouTube Music ones in the library."""
         rows = await self.mass.music.database.get_rows_from_query(
-            "SELECT p.item_id, p.name, p.is_editable, p.timestamp_added, p.timestamp_modified, "
-            "pm.provider_domain FROM playlists p JOIN provider_mappings pm "
+            "SELECT p.item_id, p.name, p.owner, p.is_editable, p.timestamp_added, "
+            "p.timestamp_modified, pm.provider_domain FROM playlists p JOIN provider_mappings pm "
             "ON pm.item_id = p.item_id AND pm.media_type = 'playlist' "
             "WHERE pm.provider_domain = :builtin "
             "OR (pm.provider_domain IN (:apple, :youtube) AND pm.in_library = 1) "

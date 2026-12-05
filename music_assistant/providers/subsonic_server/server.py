@@ -40,6 +40,7 @@ from .constants import (
 from .context import API_METHODS, NowPlaying, RequestContext
 from .gone import SONG_PARAMS, GoneSongs
 from .index import LibraryIndex
+from .playlist_cache import PlaylistCacheWarmer
 from .playlists import PlaylistBook
 from .responses import SubsonicError, envelope, render, render_error
 from .storage import Storage
@@ -71,11 +72,14 @@ class SubsonicServer:
         self.artwork = Artwork(self)
         self.catalog = AppleCatalog(self)
         self.playlists = PlaylistBook(self)
+        self.playlist_cache = PlaylistCacheWarmer(self)
         self.gone_songs = GoneSongs(self)
         self.index.after_build = self._index_built
         self.now_playing: dict[tuple[str, str], NowPlaying] = {}
         self._webserver = Webserver(self.logger)
         self._reported: set[tuple[str, str]] = set()
+        self.defer_index_rebuilds = False
+        self._rebuild_deferred = False
 
     @property
     def port(self) -> int | None:
@@ -120,7 +124,17 @@ class SubsonicServer:
 
     def schedule_index_rebuild(self) -> None:
         """Rebuild the library index shortly, after a burst of library changes has settled."""
+        if self.defer_index_rebuilds:
+            self._rebuild_deferred = True
+            return
         self.mass.call_later(INDEX_REBUILD_DELAY, self.index.rebuild, task_id=_REBUILD_TASK_ID)
+
+    def resume_index_rebuilds(self) -> None:
+        """Schedule one rebuild when a batch that deferred them has finished."""
+        self.defer_index_rebuilds = False
+        if self._rebuild_deferred:
+            self._rebuild_deferred = False
+            self.schedule_index_rebuild()
 
     def head(self, status: str = "ok") -> dict[str, Any]:
         """
