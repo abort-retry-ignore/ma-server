@@ -355,6 +355,37 @@ def test_parse_track_empty_artists_relationship_uses_artist_name() -> None:
 
 
 @pytest.mark.asyncio
+async def test_media_manager_get_track_resolves_library_and_icloud_songs() -> None:
+    """An iCloud-only library song resolves through the library endpoint, not the catalog."""
+    provider = _create_provider_mock()
+    provider.api_client = MagicMock()
+    provider.api_client.get_data = AsyncMock(
+        return_value={
+            "data": [
+                {
+                    "id": "i.song1",
+                    "type": "library-songs",
+                    "attributes": {
+                        "name": "Only Mine",
+                        "artistName": "Me",
+                        "durationInMillis": 1000,
+                    },
+                }
+            ]
+        }
+    )
+
+    manager = AppleMusicMediaManager(provider)
+
+    track = await manager.get_track("i.song1")
+
+    assert track.item_id == "i.song1"
+    provider.api_client.get_data.assert_awaited_once_with(
+        "me/library/songs/i.song1", include="artists,albums,catalog"
+    )
+
+
+@pytest.mark.asyncio
 async def test_media_manager_get_playlist_applies_can_edit_hint() -> None:
     """Catalog playlist fetch should honor library editability hint when provided."""
     provider = _create_provider_mock()
