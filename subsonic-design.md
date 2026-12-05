@@ -668,6 +668,11 @@ flight at a time. Progress, failures and a summary are on the task in MA's Backg
 page, where it can also be run now, retried or cancelled. Library index rebuilds are held back
 for the whole batch and run once when it finishes.
 
+Running a pass now: `scripts/cache_playlists.py` queues the task over MA's API (the token comes
+from HA's `secrets.yaml`) and follows progress, the newest log line, the report and failures
+until it finishes; `--status` only reports the current state and `--trigger` queues a run and
+returns. The Background tasks page in MA's UI does the same without the script.
+
 ## 17. Risks and open questions
 
 1. **Which calls Arpeggi really makes.** Navidrome's info log doesn't show them. Two ways to find
