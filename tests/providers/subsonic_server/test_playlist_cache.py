@@ -170,6 +170,7 @@ class _FakeServer:
         tracks: dict[int, list[SimpleNamespace]],
         catalog: _FakeCatalog,
         local: set[str] | None = None,
+        favourites: list[dict[str, Any]] | None = None,
     ) -> None:
         """
         Initialize.
@@ -178,6 +179,7 @@ class _FakeServer:
         :param tracks: Playlist id -> items, as MA returns them.
         :param catalog: The catalogue fake.
         :param local: Item ids that already have a local file.
+        :param favourites: Rows the favourite track query returns.
         """
         self.logger = logging.getLogger("test_playlist_cache")
         self.catalog = catalog
@@ -188,14 +190,25 @@ class _FakeServer:
         self._rows = rows
         self._tracks = tracks
         self._local = local or set()
+        self._favourites = favourites or []
+        self.index = SimpleNamespace(track_by_uri={})
         self.playlists = SimpleNamespace(rows=self._get_rows, _playable=self._playable)
         self.mass = SimpleNamespace(
-            music=SimpleNamespace(playlists=SimpleNamespace(tracks=self._get_tracks))
+            music=SimpleNamespace(
+                playlists=SimpleNamespace(tracks=self._get_tracks),
+                database=SimpleNamespace(get_rows_from_query=self._get_favourites),
+            )
         )
 
     async def _get_rows(self) -> list[dict[str, Any]]:
         """Return the playlists of the book."""
         return self._rows
+
+    async def _get_favourites(
+        self, sql: str, params: dict[str, Any], limit: int = 0
+    ) -> list[dict[str, Any]]:
+        """Return the favourite track rows."""
+        return self._favourites
 
     async def _get_tracks(self, item_id: str, provider: str, force_refresh: bool = False) -> Any:
         """Yield the items of one playlist and remember that it was read."""
@@ -302,6 +315,31 @@ async def test_warmer_caches_only_human_playlist_tracks(
     # index rebuilds are held back for the whole batch and one is scheduled at the end
     assert server.resumed == 1
     assert server.deferred is True
+
+
+async def test_warmer_caches_favourites(fake_sleep: AsyncMock) -> None:
+    """Favourite library tracks are cached too; local, cached, blocked and iCloud ones are not."""
+    catalog = _FakeCatalog(cached={"fcached"}, blocked={"fblocked"})
+    favourites = [
+        {"db_id": 1, "name": "Not cached", "provider_domain": "apple_music", "item_id": "fapple"},
+        {"db_id": 2, "name": "Has a file", "provider_domain": "apple_music", "item_id": "flocal"},
+        {"db_id": 3, "name": "Cached", "provider_domain": "apple_music", "item_id": "fcached"},
+        {"db_id": 4, "name": "Blocked", "provider_domain": "apple_music", "item_id": "fblocked"},
+        {"db_id": 5, "name": "iCloud", "provider_domain": "apple_music", "item_id": "i.only"},
+        {"db_id": 6, "name": "YouTube fav", "provider_domain": "ytmusic", "item_id": "fyt"},
+        {"db_id": 7, "name": "Apple wins", "provider_domain": "apple_music", "item_id": "fboth"},
+        {"db_id": 7, "name": "Apple wins", "provider_domain": "ytmusic", "item_id": "fbothyt"},
+    ]
+    server = _FakeServer([], {}, catalog, favourites=favourites)
+    server.index.track_by_uri["library://track/2"] = 99
+    await PlaylistCacheWarmer(server).run()  # type: ignore[arg-type]
+
+    assert catalog.saved == [
+        ("fapple", PLAYLIST_CACHE_USER),
+        ("y.fyt", PLAYLIST_CACHE_USER),
+        ("fboth", PLAYLIST_CACHE_USER),
+    ]
+    assert _slept(fake_sleep).count(PLAYLIST_CACHE_TRACK_PAUSE) == 3
 
 
 async def test_warmer_reports_a_failed_track_and_pauses_longer(
