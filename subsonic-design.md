@@ -657,6 +657,17 @@ file. What would change, and how Subsonic apps are likely to cope with the delay
   cache fetch whole albums from the service. That needs a cap (for example one prefetch per user)
   to stay within the fork's throttling rule.
 
+### The playlist cache task
+
+Implemented: the plugin registers the background task "Cache playlist tracks". Every 12 hours
+it walks the playlists a person made or that someone shared (not the services' own canned lists
+and not MA's generated smart playlists), reads them and saves every track the fork's audio cache
+is missing. It reads one playlist, then downloads one track at a time with a 3 second pause
+between tracks (15 seconds after a failure), running as its own save user so one save is in
+flight at a time. Progress, failures and a summary are on the task in MA's Background tasks
+page, where it can also be run now, retried or cancelled. Library index rebuilds are held back
+for the whole batch and run once when it finishes.
+
 ## 17. Risks and open questions
 
 1. **Which calls Arpeggi really makes.** Navidrome's info log doesn't show them. Two ways to find

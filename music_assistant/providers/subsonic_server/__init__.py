@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+from music_assistant_models.background_task import TaskSchedule
 from music_assistant_models.config_entries import ConfigEntry, ConfigValueOption
 from music_assistant_models.enums import ConfigEntryType, EventType, ProviderType
 
@@ -30,6 +31,8 @@ from .constants import (
     CONF_YOUTUBE_SEARCH,
     DEFAULT_BIND_IP,
     DEFAULT_PORT,
+    PLAYLIST_CACHE_INTERVAL_HOURS,
+    PLAYLIST_CACHE_START_DELAY,
     SERVER_TYPE_MA,
     SERVER_TYPE_NAVIDROME,
 )
@@ -74,6 +77,7 @@ class SubsonicServerProvider(PluginProvider):
         super().__init__(mass, manifest, config)
         self.server: SubsonicServer | None = None
         self._unsubscribe: list[Callable[[], None]] = []
+        self._cache_task_id = f"{config.instance_id}_playlist_cache"
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Return the settings: port, folders, logging and a Subsonic password per user."""
@@ -153,14 +157,25 @@ class SubsonicServerProvider(PluginProvider):
         )
 
     async def loaded_in_mass(self) -> None:
-        """Build the library index and keep it up to date."""
+        """Build the library index, keep it up to date and register the playlist cache."""
         await super().loaded_in_mass()
         assert self.server is not None
         self._unsubscribe.append(self.mass.subscribe(self._on_library_event, INDEX_EVENTS))
         self.mass.create_task(self.server.index.rebuild())
+        self.mass.tasks.register_scheduled_task(
+            task_id=self._cache_task_id,
+            name="Cache playlist tracks",
+            handler=self.server.playlist_cache.run,
+            schedule=TaskSchedule.hourly(every=PLAYLIST_CACHE_INTERVAL_HOURS),
+            initial_delay=PLAYLIST_CACHE_START_DELAY,
+            allow_retry=True,
+        )
 
     async def unload(self, is_removed: bool = False) -> None:
-        """Stop the Subsonic server."""
+        """Stop the Subsonic server and the playlist cache task."""
+        self.mass.tasks.unregister_scheduled_task(
+            self._cache_task_id, clear_persisted_state=is_removed
+        )
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe.clear()
