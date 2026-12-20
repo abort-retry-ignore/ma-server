@@ -444,7 +444,7 @@ async def test_media_manager_get_track_resolves_library_and_icloud_songs() -> No
 
     assert track.item_id == "i.song1"
     provider.api_client.get_data.assert_awaited_once_with(
-        "me/library/songs/i.song1", include="artists,albums,catalog"
+        "me/library/songs/i.song1", include="catalog,artists,albums"
     )
 
 

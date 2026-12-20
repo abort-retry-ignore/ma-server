@@ -20,10 +20,11 @@ import aiohttp
 import pytest
 from music_assistant_models.enums import MediaType
 
+from music_assistant.controllers.webserver.helpers.auth_middleware import set_current_user
 from music_assistant.mass import MusicAssistant
 from music_assistant.providers.subsonic_server import SubsonicServerProvider
+from music_assistant.testing import full_mass_context
 from tests.common import wait_for_sync_completion
-from tests.conftest import full_mass_context
 
 PASSWORD = "listen-carefully"
 
@@ -425,6 +426,9 @@ async def test_scrobble_star_and_rating(server: Server) -> None:
     assert (await server.call("getSong", id=song["id"]))["song"]["playCount"] == 1
 
     await server.call("star", id=song["id"])
+    user = await server.mass.webserver.auth.get_user_by_username("dad")
+    assert user is not None
+    set_current_user(user)
     assert (await server.mass.music.tracks.get_library_item(track_id)).favorite
     starred = (await server.call("getStarred2"))["starred2"]
     assert [s["id"] for s in starred["song"]] == [song["id"]]

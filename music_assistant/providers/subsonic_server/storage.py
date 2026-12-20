@@ -23,7 +23,7 @@ TABLE_PLAY_QUEUE = "play_queue"
 TABLE_RATINGS = "ratings"
 TABLE_PLAYLISTS = "playlist_state"
 TABLE_KNOWN_TRACKS = "known_tracks"
-META_IMAGE_SECRET = "image_secret"
+META_IMAGE_SECRET = "image_secret"  # noqa: S105 - a settings key name, not a secret
 META_INDEX_SIGNATURE = "index_signature"
 META_INDEX_CHANGED = "index_changed"
 

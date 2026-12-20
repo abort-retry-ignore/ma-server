@@ -661,10 +661,10 @@ def test_read_stream_source_policy(stored: dict[str, str], mode: StreamSourceMod
     assert read_stream_source_policy(mass, "q1") == StreamSourcePolicy(mode=mode)
 
 
-async def test_the_setting_offers_every_mode_and_defaults_to_best_quality(
+async def test_the_setting_offers_every_mode_and_defaults_to_prefer_local(
     streams_controller: StreamsController,
 ) -> None:
-    """The streams settings offer the three modes: best quality until another one is saved."""
+    """The streams settings offer the three modes: prefer local until another one is saved."""
     mass = streams_controller.mass
     entry = next(
         entry
@@ -673,14 +673,15 @@ async def test_the_setting_offers_every_mode_and_defaults_to_best_quality(
     )
 
     assert entry.category == "source_selection"
-    assert entry.default_value == StreamSourceMode.BEST_QUALITY
+    assert entry.default_value == StreamSourceMode.PREFER_LOCAL
     assert [option.value for option in entry.options] == [
         "best_quality",
         "prefer_local",
         "best_quality_per_track",
     ]
     streams_controller.config = await mass.config.get_core_config(streams_controller.domain)
-    assert read_stream_source_policy(mass) == DEFAULT_POLICY
+    # the fork's config default is prefer local
+    assert read_stream_source_policy(mass) == PREFER_LOCAL
     await mass.config.save_core_config(
         streams_controller.domain, {CONF_STREAM_SOURCE_MODE: "prefer_local"}
     )
@@ -749,4 +750,7 @@ async def test_the_upgrade_setting_offers_every_quality_and_defaults_to_off(
     await mass.config.save_core_config(
         streams_controller.domain, {CONF_UPGRADE_BELOW_QUALITY: "lossless"}
     )
-    assert read_stream_source_policy(mass) == UPGRADE_LOSSLESS
+    # the fork's default mode (prefer local) combines with the saved upgrade quality
+    assert read_stream_source_policy(mass) == StreamSourcePolicy(
+        mode=StreamSourceMode.PREFER_LOCAL, upgrade_below=QualityTier.LOSSLESS
+    )

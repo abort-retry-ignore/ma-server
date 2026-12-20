@@ -418,7 +418,7 @@ class YoutubeAudioCache:
                     target,
                     task_id=f"{self.provider.instance_id}.cache_cover.{item_id}",
                 )
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001
             self.logger.warning("Could not cache YouTube Music track %s: %s", item_id, err)
         finally:
             await self._remove(part)

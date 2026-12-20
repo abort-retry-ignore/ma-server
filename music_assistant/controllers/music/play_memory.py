@@ -28,7 +28,7 @@ from music_assistant_models.errors import InvalidCommand, MediaNotFoundError, Mu
 from music_assistant_models.helpers import create_uri
 from music_assistant_models.media_items import SearchResults, Track
 
-from music_assistant.constants import DB_TABLE_PLAYLOG, MASS_LOGGER_NAME
+from music_assistant.constants import DB_TABLE_MEDIA_PROGRESS, MASS_LOGGER_NAME
 from music_assistant.helpers.database import DatabaseConnection
 from music_assistant.helpers.datetime import utc_timestamp
 from music_assistant.helpers.json import json_dumps, json_loads
@@ -436,7 +436,7 @@ class PlayMemory:
         assert self._db is not None
         rows = await self.mass.music.database.get_rows_from_query(
             f"SELECT item_id, provider, name, artists, MAX(timestamp) AS last_played "
-            f"FROM {DB_TABLE_PLAYLOG} WHERE media_type = 'track' "
+            f"FROM {DB_TABLE_MEDIA_PROGRESS} WHERE media_type = 'track' "
             f"AND (fully_played = 1 OR seconds_played >= {MIN_SECONDS_HEARD}) "
             "GROUP BY item_id, provider",
             limit=0,

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from aiohttp import web
 from multidict import MultiDict, MultiDictProxy
 
+from music_assistant.constants import DB_TABLE_FAVORITES
 from music_assistant.controllers.webserver.helpers.auth_middleware import set_current_user
 from music_assistant.helpers.webserver import Webserver
 
@@ -202,6 +203,7 @@ class SubsonicServer:
                 ctx.user = await self.auth.authenticate(params, request.remote)
                 set_current_user(ctx.user)
                 ctx.ratings = await self.storage.get_ratings(ctx.user.user_id)
+                ctx.favorites = await self._user_favorites(ctx.user.user_id)
             await self.index.ensure_built()
             await self._use_stand_ins(ctx)
             result = await method.handler(ctx)
@@ -254,6 +256,20 @@ class SubsonicServer:
             "(user agent '%s')",
         )
         return web.Response(status=404, text="404 page not found\n")
+
+    async def _user_favorites(self, user_id: str) -> set[tuple[str, int]]:
+        """
+        Return the likes of one MA user as (media type, library id) pairs.
+
+        :param user_id: The MA user id.
+        """
+        rows = await self.mass.music.database.get_rows_from_query(
+            f"SELECT media_type, item_id FROM {DB_TABLE_FAVORITES} "
+            "WHERE user_id = :user_id AND favorite = 1",
+            {"user_id": user_id},
+            limit=0,
+        )
+        return {(str(row["media_type"]), int(row["item_id"])) for row in rows}
 
     def _report_once(self, key: str, client: str, message: str) -> None:
         """

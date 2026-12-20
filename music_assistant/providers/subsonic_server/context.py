@@ -70,6 +70,7 @@ class RequestContext:
     client: str
     user: User | None = None
     ratings: dict[str, int] = field(default_factory=dict)
+    favorites: set[tuple[str, int]] = field(default_factory=set)
     note: str = ""
     _mapper: Mapper | None = None
 
@@ -78,9 +79,22 @@ class RequestContext:
         """Return the entry mapper for this request."""
         if self._mapper is None:
             self._mapper = Mapper(
-                self.server.index, self.image_url, self.ratings, self.server.catalog
+                self.server.index,
+                self.image_url,
+                self.ratings,
+                self.server.catalog,
+                self.favorites,
             )
         return self._mapper
+
+    def is_favorite(self, media_type: str, item_id: int) -> bool:
+        """
+        Return whether the logged-in user likes the given library item.
+
+        :param media_type: The media type value ('track', 'album' or 'artist').
+        :param item_id: The library (database) id of the item.
+        """
+        return (media_type, item_id) in self.favorites
 
     @property
     def user_id(self) -> str:

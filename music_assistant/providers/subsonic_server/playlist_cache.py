@@ -21,6 +21,7 @@ from music_assistant_models.enums import MediaType
 from music_assistant_models.errors import MusicAssistantError
 from music_assistant_models.helpers import create_uri
 
+from music_assistant.constants import DB_TABLE_FAVORITES
 from music_assistant.controllers.tasks import (
     report_current_task_failure,
     set_current_task_report,
@@ -121,8 +122,8 @@ class PlaylistCacheWarmer:
                 number, len(playlists), f"Reading {row['name']}"
             )
             try:
-                async for item in self.mass.music.playlists.tracks(
-                    str(row["item_id"]), "library", force_refresh=False
+                for item in await self.mass.music.playlists.tracks(
+                    str(row["item_id"]), "library", force_refresh=False, limit=None
                 ):
                     if (entry := await self._work_for(item)) is not None:
                         work.setdefault(entry.catalogue_id, entry)
@@ -144,7 +145,9 @@ class PlaylistCacheWarmer:
             "SELECT t.item_id AS db_id, t.name AS name, pm.provider_domain AS provider_domain, "
             "pm.provider_item_id AS item_id FROM tracks t JOIN provider_mappings pm "
             "ON pm.item_id = t.item_id AND pm.media_type = 'track' "
-            "WHERE t.favorite = 1 AND pm.provider_domain IN (:apple, :youtube) "
+            f"WHERE EXISTS (SELECT 1 FROM {DB_TABLE_FAVORITES} f "
+            "WHERE f.media_type = 'track' AND f.item_id = t.item_id AND f.favorite = 1) "
+            "AND pm.provider_domain IN (:apple, :youtube) "
             "ORDER BY t.item_id, pm.provider_domain",
             {"apple": APPLE_DOMAIN, "youtube": YOUTUBE_DOMAIN},
             limit=0,

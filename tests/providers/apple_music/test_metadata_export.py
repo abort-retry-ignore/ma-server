@@ -16,12 +16,12 @@ from music_assistant_models.media_items import (
     UniqueList,
 )
 
+from music_assistant.helpers.nfo import parse_artist_nfo, parse_nfo_root
 from music_assistant.providers.apple_music.metadata_export import (
     CacheMetadataExporter,
     _write_owned,
 )
-from music_assistant.providers.filesystem_local.helpers import parse_nfo_root
-from music_assistant.providers.filesystem_local.parsers import parse_album_nfo, parse_artist_nfo
+from music_assistant.providers.filesystem_local.parsers import parse_album_nfo
 
 INSTANCE = "apple_music--test"
 COVER = b"\xff\xd8\xffmock-jpeg"

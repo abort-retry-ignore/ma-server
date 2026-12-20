@@ -98,6 +98,7 @@ class Mapper:
         image_url: Callable[[str], str],
         ratings: dict[str, int],
         catalog: AppleCatalog | None = None,
+        favorites: set[tuple[str, int]] | None = None,
     ) -> None:
         """
         Initialize the mapper for one request.
@@ -106,11 +107,13 @@ class Mapper:
         :param image_url: Returns a signed, login-free image URL for a cover art ID.
         :param ratings: The user's ratings by Subsonic ID.
         :param catalog: The Apple Music catalogue, for Apple search results.
+        :param favorites: The user's liked tracks, albums and artists as (media type, id).
         """
         self.index = index
         self.image_url = image_url
         self.ratings = ratings
         self.catalog = catalog
+        self.favorites = favorites or set()
 
     def song(self, track: IndexedTrack) -> dict[str, Any]:
         """
@@ -146,7 +149,9 @@ class Mapper:
             "albumId": album_id,
             "artistId": make_id(PREFIX_ARTIST, artists[0]["id"]) if artists else None,
             "type": "music",
-            "starred": iso_time(track.timestamp_modified) if track.favorite else None,
+            "starred": iso_time(track.timestamp_modified)
+            if self._liked("track", track.id)
+            else None,
             "played": iso_time(track.last_played),
             "userRating": self.ratings.get(song_id),
             "bpm": 0,
@@ -194,7 +199,9 @@ class Mapper:
             "duration": sum(t.duration for t in tracks),
             "playCount": album.play_count or None,
             "created": iso_time(album.timestamp_added),
-            "starred": iso_time(album.timestamp_modified) if album.favorite else None,
+            "starred": iso_time(album.timestamp_modified)
+            if self._liked("album", album.id)
+            else None,
             "year": album.year,
             "genre": album.genres[0] if album.genres else None,
             "played": iso_time(album.last_played),
@@ -243,7 +250,9 @@ class Mapper:
             "duration": sum(t.duration for t in tracks),
             "playCount": album.play_count or None,
             "created": iso_time(album.timestamp_added),
-            "starred": iso_time(album.timestamp_modified) if album.favorite else None,
+            "starred": iso_time(album.timestamp_modified)
+            if self._liked("album", album.id)
+            else None,
             "artistId": artist_id,
             "songCount": len(tracks),
             "played": iso_time(album.last_played),
@@ -293,7 +302,9 @@ class Mapper:
             "name": artist.name,
             "coverArt": artist_id,
             "albumCount": len(own_albums),
-            "starred": iso_time(artist.timestamp_modified) if artist.favorite else None,
+            "starred": iso_time(artist.timestamp_modified)
+            if self._liked("artist", artist.id)
+            else None,
             "artistImageUrl": self.image_url(artist_id),
             "musicBrainzId": "",
             "sortName": artist.sort_name,
@@ -314,7 +325,9 @@ class Mapper:
             "id": artist_id,
             "name": artist.name,
             "coverArt": artist_id,
-            "starred": iso_time(artist.timestamp_modified) if artist.favorite else None,
+            "starred": iso_time(artist.timestamp_modified)
+            if self._liked("artist", artist.id)
+            else None,
             "artistImageUrl": self.image_url(artist_id),
         }
 
@@ -508,6 +521,10 @@ class Mapper:
         """
         entry = self.apple_artist(artist)
         return {k: entry[k] for k in ("id", "name", "coverArt", "artistImageUrl")}
+
+    def _liked(self, media_type: str, item_id: int) -> bool:
+        """Return whether the request's user likes the given library item."""
+        return (media_type, item_id) in self.favorites
 
     def _apple_ref(
         self, item: Album | Artist | ItemMapping, artist: str | None = None

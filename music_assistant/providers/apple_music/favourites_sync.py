@@ -118,7 +118,9 @@ class FavouriteSongsSync:
         self.set_apple_favourite = set_apple_favourite
         self.logger = logger
 
-    async def reconcile(self, apple_favourites: dict[str, bool], known: set[str]) -> None:
+    async def reconcile(  # noqa: PLR0915
+        self, apple_favourites: dict[str, bool], known: set[str]
+    ) -> None:
         """
         Bring MA's favourite songs in line with Apple Music after a complete song sync.
 
@@ -128,8 +130,10 @@ class FavouriteSongsSync:
         loved = {item_id for item_id, favourite in apple_favourites.items() if favourite}
         elsewhere = await self._in_other_libraries()
         rows = await self.mass.music.database.get_rows_from_query(
-            "SELECT t.item_id, t.name, t.favorite, pm.provider_item_id FROM tracks t "
+            "SELECT t.item_id, t.name, pm.provider_item_id, f.user_id, f.favorite AS liked "
+            "FROM tracks t "
             "JOIN provider_mappings pm ON pm.item_id = t.item_id AND pm.media_type = 'track' "
+            "LEFT JOIN favorites f ON f.item_id = t.item_id AND f.media_type = 'track' "
             "WHERE pm.provider_instance = :instance",
             {"instance": self.instance_id},
             limit=0,
@@ -138,16 +142,18 @@ class FavouriteSongsSync:
         for row in rows:
             track = tracks.setdefault(
                 int(row["item_id"]),
-                {"name": row["name"], "favorite": bool(row["favorite"]), "ids": []},
+                {"name": row["name"], "favorite_users": set(), "ids": []},
             )
             track["ids"].append(str(row["provider_item_id"]))
+            if row["user_id"] is not None and row["liked"]:
+                track["favorite_users"].add(str(row["user_id"]))
         previous: set[int] | None = await self.mass.cache.get(
             key=CACHE_KEY, provider=self.instance_id, category=CACHE_CATEGORY
         )
         if previous is None:
             # first pass: take MA's favourites as what Apple Music had, so any MA favourite
             # Apple Music does not have counts as un-loved there
-            previous = {track_id for track_id, t in tracks.items() if t["favorite"]}
+            previous = {track_id for track_id, t in tracks.items() if t["favorite_users"]}
         previous = set(previous)
         remove: list[int] = []
         push: list[tuple[int, str]] = []
@@ -162,14 +168,14 @@ class FavouriteSongsSync:
             if not all(i in known and i in apple_favourites for i in ids):
                 continue
             sure.add(track_id)
-            if not track["favorite"]:
+            if not track["favorite_users"]:
                 continue
             if track_id in previous:
                 if track_id not in elsewhere:
                     remove.append(track_id)
             else:
                 push.append((track_id, ids[0]))
-        favourites = sum(1 for t in tracks.values() if t["favorite"])
+        favourites = sum(1 for t in tracks.values() if t["favorite_users"])
         limit = max(MIN_REMOVALS, int(favourites * MAX_REMOVAL_SHARE))
         if len(remove) > limit:
             self.logger.warning(
@@ -181,7 +187,9 @@ class FavouriteSongsSync:
             )
             remove = []
         for track_id in remove:
-            await self.mass.music.tracks.set_favorite(track_id, False)
+            liked_by = sorted(tracks[track_id]["favorite_users"])
+            if liked_by:
+                await self.mass.music.tracks.set_favorite(track_id, False, liked_by)
         pushed: set[int] = set()
         for track_id, apple_id in push:
             try:

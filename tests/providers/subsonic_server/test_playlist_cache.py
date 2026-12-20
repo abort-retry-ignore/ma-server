@@ -210,11 +210,12 @@ class _FakeServer:
         """Return the favourite track rows."""
         return self._favourites
 
-    async def _get_tracks(self, item_id: str, provider: str, force_refresh: bool = False) -> Any:
-        """Yield the items of one playlist and remember that it was read."""
+    async def _get_tracks(
+        self, item_id: str, provider: str, force_refresh: bool = False, **_kwargs: Any
+    ) -> list[Any]:
+        """Return the items of one playlist and remember that it was read."""
         self.read.append(int(item_id))
-        for item in self._tracks.get(int(item_id), []):
-            yield item
+        return self._tracks.get(int(item_id), [])
 
     def _playable(self, item: SimpleNamespace) -> Any:
         """

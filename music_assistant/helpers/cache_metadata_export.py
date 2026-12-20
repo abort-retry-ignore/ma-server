@@ -38,7 +38,7 @@ class CacheMetadataExporter:
         async with self._lock:
             try:
                 return await self._export(item_id)
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 self.cache.logger.warning("Could not export metadata for %s: %s", item_id, err)
                 return False
 
@@ -185,7 +185,7 @@ class CacheMetadataExporter:
                         image_format="JPEG",
                         flatten_transparency=True,
                     )
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 self.cache.logger.debug("Could not save artist image for %s: %s", artist.name, err)
                 continue
             if isinstance(data, bytes) and data.startswith(b"\xff\xd8\xff"):

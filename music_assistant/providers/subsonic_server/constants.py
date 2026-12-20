@@ -16,11 +16,11 @@ CONF_BIND_IP: Final = "bind_ip"
 CONF_MUSIC_FOLDERS: Final = "music_folders"
 CONF_LOG_REQUESTS: Final = "log_requests"
 CONF_SERVER_TYPE: Final = "server_type"
-CONF_PASSWORD_PREFIX: Final = "password_"
+CONF_PASSWORD_PREFIX: Final = "password_"  # noqa: S105 - a config key prefix, not a secret
 CONF_APPLE_SEARCH: Final = "apple_search"
 CONF_YOUTUBE_SEARCH: Final = "youtube_search"
 DEFAULT_PORT: Final = 4040
-DEFAULT_BIND_IP: Final = "0.0.0.0"
+DEFAULT_BIND_IP: Final = "0.0.0.0"  # noqa: S104 - a home network server may bind on every interface
 
 # the parameters that carry credentials; never logged
 SECRET_PARAMS: Final = frozenset({"u", "p", "t", "s", "apiKey"})

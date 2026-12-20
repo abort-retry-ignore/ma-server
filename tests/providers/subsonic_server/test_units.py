@@ -198,7 +198,6 @@ def _indexed_track(track_id: int, path: pathlib.Path) -> IndexedTrack:
         sort_name="song",
         version="",
         duration=1,
-        favorite=False,
         play_count=0,
         last_played=0,
         timestamp_added=0,

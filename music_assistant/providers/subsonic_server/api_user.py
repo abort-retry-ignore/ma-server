@@ -124,10 +124,9 @@ async def start_scan(ctx: RequestContext) -> dict[str, Any]:
 
 @api_method("star", "unstar")
 async def star(ctx: RequestContext) -> dict[str, Any]:
-    """Add or remove favourites (MA favourites, shared by everyone)."""
+    """Add or remove favourites (the requesting user's MA favourites)."""
     favorite = ctx.method == "star"
     music = ctx.server.mass.music
-    index = ctx.server.index
     values = ctx.get_all("id") + ctx.get_all("albumId") + ctx.get_all("artistId")
     for value in values:
         if (ref := apple_id(value)) is not None:
@@ -145,16 +144,6 @@ async def star(ctx: RequestContext) -> dict[str, Any]:
                 await music.remove_item_from_favorites(media_type, item_id)
         except MusicAssistantError as err:
             raise SubsonicError(ERR_NOT_FOUND, f"Item not found: {value}") from err
-        item: Any
-        if prefix == PREFIX_ARTIST:
-            item = index.artists.get(item_id)
-        elif prefix == PREFIX_ALBUM:
-            item = index.albums.get(item_id)
-        else:
-            item = index.tracks.get(item_id)
-        if item is not None:
-            item.favorite = favorite
-            item.timestamp_modified = int(time.time())
     return {}
 
 
@@ -198,6 +187,9 @@ async def scrobble(ctx: RequestContext) -> dict[str, Any]:
             fully_played=True,
             seconds_played=track.duration,
             userid=ctx.user.user_id,
+            # the app reports a finished play from its own queue; without a queue id MA
+            # treats a user-initiated completed play as a skip and does not credit it
+            queue_id="subsonic",
             user_initiated=True,
         )
         _count_play(ctx, track)
@@ -361,8 +353,9 @@ async def _scrobble_apple(ctx: RequestContext, item_id: str, submission: bool) -
     await ctx.server.mass.music.mark_item_played(
         track,
         fully_played=True,
-        seconds_played=track.duration,
+        seconds_played=int(track.duration or 0),
         userid=ctx.user.user_id,
+        queue_id="subsonic",
         user_initiated=True,
     )
     ctx.note = f" (played '{track.name}' from {ctx.server.catalog.service_name(item_id)})"

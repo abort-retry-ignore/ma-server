@@ -144,7 +144,9 @@ async def _add(ctx: RequestContext, playlist_id: int, uris: list[str]) -> None:
     try:
         # the internal handler (as the smart playlist provider uses it) finishes the change
         # before this call returns, so the app sees it on its next request
-        await ctx.server.mass.music.playlists._handle_add_playlist_tracks(playlist_id, uris)
+        await ctx.server.mass.music.playlists._handle_add_playlist_tracks(
+            playlist_id, uris, ctx.user_id
+        )
         ctx.server.playlists.mark_edited(playlist_id)
     except MusicAssistantError as err:
         raise SubsonicError(ERR_GENERIC, f"Could not add the songs: {err}") from err
@@ -159,7 +161,9 @@ async def _remove(ctx: RequestContext, playlist_id: int, positions: tuple[int, .
     :param positions: The positions to remove.
     """
     try:
-        await ctx.server.mass.music.playlists._handle_remove_playlist_tracks(playlist_id, positions)
+        await ctx.server.mass.music.playlists._handle_remove_playlist_tracks(
+            playlist_id, positions, ctx.user_id
+        )
         ctx.server.playlists.mark_edited(playlist_id)
     except MusicAssistantError as err:
         raise SubsonicError(ERR_GENERIC, f"Could not remove the songs: {err}") from err

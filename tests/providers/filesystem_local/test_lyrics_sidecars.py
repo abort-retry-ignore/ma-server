@@ -10,6 +10,8 @@ from tests.providers.filesystem_local.test_nfo_resolution import _item, _provide
 async def test_plain_lyrics_sidecar_is_read_without_replacing_embedded_tags() -> None:
     """Plain lyrics saved beside a track are available to the filesystem provider."""
     provider = _provider()
+    provider.cache.get = AsyncMock(return_value=None)
+    provider.cache.set = AsyncMock()
     provider.manifest = MagicMock(domain="filesystem_local")
     provider._parse_album = AsyncMock(return_value=None)
     provider._resolve_artists_with_mbids = AsyncMock(return_value=[])

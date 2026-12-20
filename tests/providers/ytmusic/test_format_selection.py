@@ -12,7 +12,7 @@ from music_assistant_models.errors import UnplayableMediaError
 yt_dlp = pytest.importorskip("yt_dlp")
 
 from music_assistant.providers.ytmusic import YoutubeMusicProvider  # noqa: E402
-from music_assistant.providers.ytmusic.helpers import YTM_THROTTLER  # noqa: E402
+from music_assistant.providers.ytmusic.helpers import YTM_STREAM_THROTTLER  # noqa: E402
 
 
 def _format(item_id: str, codec: str, bitrate: int, *, quality: int = 0) -> dict[str, Any]:
@@ -56,7 +56,7 @@ async def test_prefers_highest_bitrate_opus_then_aac(
 ) -> None:
     """Choose Opus first, then the best AAC, and preserve the ordinary fallback."""
     provider, _options = _provider_with_formats(formats)
-    with patch.object(YTM_THROTTLER, "acquire", AsyncMock()):
+    with patch.object(YTM_STREAM_THROTTLER, "acquire", AsyncMock()):
         selected = await provider._get_stream_format("video-id")
     assert selected["format_id"] == expected
 
@@ -65,7 +65,7 @@ async def test_premium_check_still_selects_141_with_opus_present() -> None:
     """The Premium entitlement check remains independent of playback codec preference."""
     formats = [_format("251", "opus", 160), _format("141", "mp4a.40.2", 256)]
     provider, options = _provider_with_formats(formats)
-    with patch.object(YTM_THROTTLER, "acquire", AsyncMock()):
+    with patch.object(YTM_STREAM_THROTTLER, "acquire", AsyncMock()):
         assert await provider._user_has_ytm_premium()
     assert "format_sort_force" not in options[0]
 
@@ -74,7 +74,7 @@ async def test_no_audio_formats_still_reports_unplayable() -> None:
     """The selector fails cleanly when no audio stream exists."""
     provider, _options = _provider_with_formats([])
     with (
-        patch.object(YTM_THROTTLER, "acquire", AsyncMock()),
+        patch.object(YTM_STREAM_THROTTLER, "acquire", AsyncMock()),
         pytest.raises(UnplayableMediaError, match="No stream formats found"),
     ):
         await provider._get_stream_format("video-id")

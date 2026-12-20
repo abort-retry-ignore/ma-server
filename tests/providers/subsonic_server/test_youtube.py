@@ -246,9 +246,11 @@ async def test_youtube_playlists_show_with_their_songs(
     song = YT_TRACKS["yt-New_0002"].__class__.from_dict(YT_TRACKS["yt-New_0002"].to_dict())
     song.position = 1
 
-    async def _tracks(item_id: str, _provider: str, force_refresh: bool = False) -> Any:  # noqa: ARG001
+    async def _tracks(
+        item_id: str, _provider: str, _force_refresh: bool = False, **_kwargs: Any
+    ) -> list[Any]:
         assert int(item_id) == playlist_id
-        yield song
+        return [song]
 
     monkeypatch.setattr(server.mass.music.playlists, "tracks", _tracks)
     listed = (await server.call("getPlaylists"))["playlists"]["playlist"]

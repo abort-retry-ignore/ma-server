@@ -183,7 +183,6 @@ from music_assistant.helpers.ffmpeg import (
     get_ffmpeg_overlay_stream,
     get_ffmpeg_stream,
     mask_ffmpeg_log,
-    redact_audio_urls,
     seeks_by_byte_offset,
 )
 from music_assistant.helpers.mp3 import (
@@ -228,9 +227,12 @@ if TYPE_CHECKING:
     from music_assistant.models.player_protocol import PlayerProtocol
     from music_assistant.models.provider import Provider
 
+
 def _is_filesystem_provider(provider: Provider) -> bool:
     """Return whether a provider serves files from local or mounted storage."""
     return provider.domain in {"filesystem_local", "filesystem_smb", "filesystem_nfs"}
+
+
 # Bounded wait for a fade the outgoing stream is still mixing when the incoming
 # item's request arrives first (a speaker prefetches the next url well before the
 # current track ends, while the outgoing stream only reaches the handover at its own
@@ -3995,7 +3997,7 @@ class StreamsAudio:
                     media_item.provider_mappings.update(
                         await self._playback_track_mappings(media_item)
                     )
-                except Exception as err:
+                except Exception as err:  # noqa: BLE001
                     self.logger.warning(
                         "Unable to find local audio for %s: %s", media_item.name, err
                     )
@@ -4853,10 +4855,7 @@ class StreamsAudio:
                 raise
             # dump the last 10 lines of the log in case of an unclean exit
             logger.warning(mask_ffmpeg_log("\n".join(list(ffmpeg_proc.log_history)[-10:])))
-            error_text = redact_audio_urls(str(err))
-            if error_text != str(err):
-                raise AudioError(f"Error while streaming: {error_text}") from None
-            raise AudioError(f"Error while streaming: {error_text}") from err
+            raise AudioError(f"Error while streaming: {err}") from err
         finally:
             for fd in pass_fds:
                 os.close(fd)

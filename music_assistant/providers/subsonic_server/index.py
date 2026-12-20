@@ -57,7 +57,6 @@ class IndexedTrack:
     sort_name: str
     version: str
     duration: int
-    favorite: bool
     play_count: int
     last_played: int
     timestamp_added: int
@@ -98,7 +97,6 @@ class IndexedAlbum:
     version: str
     album_type: str
     year: int | None
-    favorite: bool
     play_count: int
     last_played: int
     timestamp_added: int
@@ -117,7 +115,6 @@ class IndexedArtist:
     id: int
     name: str
     sort_name: str
-    favorite: bool
     play_count: int
     last_played: int
     timestamp_added: int
@@ -421,7 +418,7 @@ class LibraryIndex:
         random.shuffle(same_genre)
         return (same_artist + same_genre)[:count]
 
-    async def _load(  # noqa: PLR0915
+    async def _load(  # noqa: C901, PLR0915
         self, folders: list[MusicFolder]
     ) -> tuple[dict[int, IndexedTrack], dict[int, IndexedAlbum], dict[int, IndexedArtist]]:
         """
@@ -434,7 +431,7 @@ class LibraryIndex:
         if not by_instance:
             return {}, {}, {}
         rows = await db.get_rows_from_query(
-            "SELECT t.item_id, t.name, t.sort_name, t.version, t.duration, t.favorite, "
+            "SELECT t.item_id, t.name, t.sort_name, t.version, t.duration, "
             "t.metadata, t.play_count, t.last_played, t.timestamp_added, t.timestamp_modified, "
             "pm.provider_instance, pm.provider_item_id, pm.audio_format "
             "FROM tracks t JOIN provider_mappings pm "
@@ -444,7 +441,7 @@ class LibraryIndex:
             limit=0,
         )
         mappings = await _all_track_mappings(db)
-        loudness = await _loudness_by_mapping(db)
+        loudness = await _loudness_by_mapping(self.mass, mappings)
         candidates: dict[int, list[IndexedTrack]] = {}
         for row in rows:
             track_id = int(row["item_id"])
@@ -555,7 +552,6 @@ def _add_unknown_albums(
             version="",
             album_type="",
             year=None,
-            favorite=False,
             play_count=sum(t.play_count for t in members),
             last_played=max(t.last_played for t in members),
             timestamp_added=min(t.timestamp_added for t in members),
@@ -683,7 +679,6 @@ def _track_from_row(
         sort_name=str(row["sort_name"] or row["name"]).casefold(),
         version=str(row["version"] or ""),
         duration=int(row["duration"] or 0),
-        favorite=bool(row["favorite"]),
         play_count=int(row["play_count"] or 0),
         last_played=int(row["last_played"] or 0),
         timestamp_added=int(row["timestamp_added"] or 0),
@@ -748,28 +743,32 @@ async def _all_track_mappings(db: Any) -> dict[int, list[tuple[str, str, str]]]:
 
 
 async def _loudness_by_mapping(
-    db: Any,
+    mass: MusicAssistant,
+    mappings: dict[int, list[tuple[str, str, str]]],
 ) -> dict[tuple[str, str], tuple[float | None, float | None, float | None]]:
     """
     Return the loudness measurements of tracks by (provider item id, provider).
 
-    :param db: The library database.
+    :param mass: The Music Assistant instance.
+    :param mappings: Every provider mapping of every library track.
     """
+    analysis = mass.streams.audio_analysis
     result: dict[tuple[str, str], tuple[float | None, float | None, float | None]] = {}
-    for row in await db.get_rows_from_query(
-        "SELECT item_id, provider, analysis_data FROM audio_analysis "
-        "WHERE aa_provider_domain = 'loudness_analysis' AND media_type = 'track'",
-        limit=0,
-    ):
-        data = _json(row["analysis_data"])
-        integrated = data.get("loudness_integrated")
-        if integrated is None:
-            continue
-        result[(str(row["item_id"]), str(row["provider"]))] = (
-            float(integrated),
-            _float_or_none(data.get("true_peak")),
-            _float_or_none(data.get("loudness_album")),
-        )
+    tried: set[tuple[str, str]] = set()
+    for entries in mappings.values():
+        for _domain, instance, item_id in entries:
+            key = (item_id, instance)
+            if key in tried:
+                continue
+            tried.add(key)
+            data = await analysis.get_audio_analysis(item_id, instance)
+            if data is None or data.loudness_integrated is None:
+                continue
+            result[key] = (
+                float(data.loudness_integrated),
+                _float_or_none(data.true_peak),
+                _float_or_none(data.loudness_album),
+            )
     return result
 
 
@@ -786,7 +785,7 @@ async def _load_albums(
     if not album_links:
         return albums
     for row in await db.get_rows_from_query(
-        "SELECT item_id, name, sort_name, version, album_type, year, favorite, metadata, "
+        "SELECT item_id, name, sort_name, version, album_type, year, metadata, "
         "play_count, last_played, timestamp_added, timestamp_modified FROM albums",
         limit=0,
     ):
@@ -802,7 +801,6 @@ async def _load_albums(
             version=str(row["version"] or ""),
             album_type=str(row["album_type"] or ""),
             year=int(row["year"]) if row["year"] else None,
-            favorite=bool(row["favorite"]),
             play_count=int(row["play_count"] or 0),
             last_played=int(row["last_played"] or 0),
             timestamp_added=int(row["timestamp_added"] or 0),
@@ -825,7 +823,7 @@ async def _load_artists(db: Any, artist_ids: set[int]) -> dict[int, IndexedArtis
     if not artist_ids:
         return artists
     for row in await db.get_rows_from_query(
-        "SELECT item_id, name, sort_name, favorite, play_count, last_played, "
+        "SELECT item_id, name, sort_name, play_count, last_played, "
         "timestamp_added, timestamp_modified FROM artists",
         limit=0,
     ):
@@ -836,7 +834,6 @@ async def _load_artists(db: Any, artist_ids: set[int]) -> dict[int, IndexedArtis
             id=artist_id,
             name=str(row["name"]),
             sort_name=str(row["sort_name"] or row["name"]).casefold(),
-            favorite=bool(row["favorite"]),
             play_count=int(row["play_count"] or 0),
             last_played=int(row["last_played"] or 0),
             timestamp_added=int(row["timestamp_added"] or 0),

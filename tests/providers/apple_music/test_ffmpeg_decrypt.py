@@ -1,27 +1,25 @@
 """Tests for decrypting encrypted AAC with FFmpeg (raw + AsyncProcess path)."""
 
+# ruff: noqa: ASYNC221, PLW1510, PT018, S603, S607
+
 from __future__ import annotations
 
-import asyncio
 import json
 import subprocess
 from pathlib import Path
 from typing import Final
 
 import pytest
+
 from music_assistant.helpers.process import AsyncProcess
 
-from music_assistant.providers.apple_music.audio_cache import AudioDownload
-
-ENCRYPTED_TEST_FILE: Final = Path(__file__).parent / "enc_test.m4a"
 DECRYPTION_KEY: Final = "000102030405060708090a0b0c0d0e0f"
 
 
-def _ensure_encrypted_test_track() -> Path:
-    """Create a short encrypted AAC/MP4 test file if it does not exist."""
-    if ENCRYPTED_TEST_FILE.exists() and ENCRYPTED_TEST_FILE.stat().st_size > 100_000:
-        return ENCRYPTED_TEST_FILE
-
+@pytest.fixture(scope="module")
+def encrypted_track(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return a short encrypted AAC/MP4 test file, made in a temporary folder."""
+    encrypted_file = tmp_path_factory.mktemp("apple_music") / "enc_test.m4a"
     cmd = [
         "ffmpeg",
         "-y",
@@ -43,15 +41,15 @@ def _ensure_encrypted_test_track() -> Path:
         DECRYPTION_KEY,
         "-encryption_kid",
         "0f0e0d0c0b0a09080706050403020100",
-        str(ENCRYPTED_TEST_FILE),
+        str(encrypted_file),
     ]
     subprocess.run(cmd, check=True)
-    return ENCRYPTED_TEST_FILE
+    return encrypted_file
 
 
-def test_ffmpeg_raw_decrypt_to_clear_aac(tmp_path: Path) -> None:
+def test_ffmpeg_raw_decrypt_to_clear_aac(tmp_path: Path, encrypted_track: Path) -> None:
     """Practice test: raw subprocess ffmpeg decrypt + -c:a copy."""
-    encrypted = _ensure_encrypted_test_track()
+    encrypted = encrypted_track
     clear_out = tmp_path / "clear_raw.m4a"
 
     cmd = [
@@ -99,9 +97,11 @@ def test_ffmpeg_raw_decrypt_to_clear_aac(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_ffmpeg_asyncprocess_decrypt_to_clear_aac(tmp_path: Path) -> None:
+async def test_ffmpeg_asyncprocess_decrypt_to_clear_aac(
+    tmp_path: Path, encrypted_track: Path
+) -> None:
     """Exact AsyncProcess code path used in AudioCache (post-processing style)."""
-    encrypted = _ensure_encrypted_test_track()
+    encrypted = encrypted_track
     part_path = tmp_path / "part.m4a"
     clear_part = tmp_path / "clear_async.m4a"
 

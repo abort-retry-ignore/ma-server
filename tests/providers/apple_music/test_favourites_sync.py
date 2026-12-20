@@ -15,6 +15,7 @@ from music_assistant.providers.apple_music.favourites_sync import (
 )
 
 INSTANCE = "apple_music--test"
+USER = "user1"
 
 
 class FakeCache:
@@ -48,7 +49,7 @@ def _sync(
     """
     Return a sync over the given library rows, the fake mass and the Apple "love" mock.
 
-    :param rows: Library track rows: item_id, name, favorite, provider_item_id.
+    :param rows: Library track rows: item_id, name, user_id, liked, provider_item_id.
     :param cache: The cache to use.
     :param elsewhere: Library ids that another streaming service has in its library.
     """
@@ -81,7 +82,8 @@ def _row(item_id: int, apple_id: str, favorite: bool) -> dict[str, Any]:
     return {
         "item_id": item_id,
         "name": f"Song {item_id}",
-        "favorite": favorite,
+        "user_id": USER if favorite else None,
+        "liked": favorite,
         "provider_item_id": apple_id,
     }
 
@@ -91,7 +93,7 @@ async def test_first_pass_follows_apple_music() -> None:
     rows = [_row(1, "a", True), _row(2, "b", True), _row(3, "c", False), _row(4, "d", True)]
     sync, mass, love = _sync(rows)
     await sync.reconcile({"a": True, "b": False, "c": False, "d": False}, known={"a", "b", "c"})
-    mass.music.tracks.set_favorite.assert_awaited_once_with(2, False)
+    mass.music.tracks.set_favorite.assert_awaited_once_with(2, False, [USER])
     love.assert_not_awaited()
     assert mass.cache.data["favourite_songs"] == [1, 4]
 
@@ -103,7 +105,7 @@ async def test_unloved_in_apple_is_unmarked_and_starred_in_ma_is_loved() -> None
     rows = [_row(1, "a", True), _row(2, "b", True), _row(3, "c", True)]
     sync, mass, love = _sync(rows, cache)
     await sync.reconcile({"a": True, "b": False, "c": False}, known={"a", "b", "c"})
-    mass.music.tracks.set_favorite.assert_awaited_once_with(2, False)
+    mass.music.tracks.set_favorite.assert_awaited_once_with(2, False, [USER])
     love.assert_awaited_once_with("c", MediaType.TRACK, True)
     assert cache.data["favourite_songs"] == [1, 3]
 
@@ -147,4 +149,4 @@ async def test_song_liked_on_another_service_is_not_unmarked() -> None:
     rows = [_row(1, "a", True), _row(2, "b", True)]
     sync, mass, _love = _sync(rows, elsewhere=(2,))
     await sync.reconcile({"a": False, "b": False}, known={"a", "b"})
-    mass.music.tracks.set_favorite.assert_awaited_once_with(1, False)
+    mass.music.tracks.set_favorite.assert_awaited_once_with(1, False, [USER])

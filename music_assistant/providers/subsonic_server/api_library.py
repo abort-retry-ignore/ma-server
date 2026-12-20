@@ -280,9 +280,9 @@ async def get_starred(ctx: RequestContext) -> dict[str, Any]:
     """Return the favourite artists, albums and songs."""
     index = ctx.server.index
     folder_id = ctx.folder_id()
-    artists = [a for a in index.album_artists(folder_id) if a.favorite]
-    albums = [a for a in index.visible_albums(folder_id) if a.favorite]
-    tracks = [t for t in index.visible_tracks(folder_id) if t.favorite]
+    artists = [a for a in index.album_artists(folder_id) if ctx.is_favorite("artist", a.id)]
+    albums = [a for a in index.visible_albums(folder_id) if ctx.is_favorite("album", a.id)]
+    tracks = [t for t in index.visible_tracks(folder_id) if ctx.is_favorite("track", t.id)]
     result: dict[str, Any] = {}
     id3 = ctx.method == "getStarred2"
     if artists:
@@ -642,7 +642,9 @@ def _sorted_albums(ctx: RequestContext, list_type: str) -> list[IndexedAlbum]:
     if list_type == "alphabeticalByArtist":
         return sorted(albums, key=lambda a: (_album_artist_sort(ctx, a), a.sort_name, a.id))
     if list_type == "starred":
-        return sorted((a for a in albums if a.favorite), key=lambda a: a.sort_name)
+        return sorted(
+            (a for a in albums if ctx.is_favorite("album", a.id)), key=lambda a: a.sort_name
+        )
     if list_type == "byYear":
         from_year = ctx.get_int("fromYear")
         to_year = ctx.get_int("toYear")

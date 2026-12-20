@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 from collections import OrderedDict
-from contextlib import aclosing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -189,16 +188,14 @@ class Artwork:
         sources: list[tuple[str, str]] = []
         checked = 0
         try:
-            async with aclosing(
-                self.mass.music.playlists.tracks(str(playlist_id), "library")
-            ) as items:
-                async for item in items:
-                    if (track_id := index.track_by_uri.get(item.uri or "")) is not None:
-                        sources += await self._sources(PREFIX_TRACK, track_id)
-                    else:
-                        sources += _thumbs(item)
-                        if isinstance(item, Track) and isinstance(item.album, Album):
-                            sources += _thumbs(item.album)
+            items = await self.mass.music.playlists.tracks(str(playlist_id), "library", limit=None)
+            for item in items:
+                if (track_id := index.track_by_uri.get(item.uri or "")) is not None:
+                    sources += await self._sources(PREFIX_TRACK, track_id)
+                else:
+                    sources += _thumbs(item)
+                    if isinstance(item, Track) and isinstance(item.album, Album):
+                        sources += _thumbs(item.album)
                     checked += 1
                     if checked >= PLAYLIST_COVER_SONGS:
                         break

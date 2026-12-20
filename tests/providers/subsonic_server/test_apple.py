@@ -317,11 +317,12 @@ async def test_apple_playlists_show_with_their_songs(
 
     reads: list[bool] = []
 
-    async def _tracks(item_id: str, _provider: str, force_refresh: bool = False) -> Any:
+    async def _tracks(
+        item_id: str, _provider: str, force_refresh: bool = False, **_kwargs: Any
+    ) -> list[Any]:
         assert int(item_id) == rock
         reads.append(force_refresh)
-        for item in (library_crom, apple_song, blocked):
-            yield item
+        return [library_crom, apple_song, blocked]
 
     monkeypatch.setattr(server.mass.music.playlists, "tracks", _tracks)
     listed = (await server.call("getPlaylists"))["playlists"]["playlist"]
@@ -347,9 +348,11 @@ async def test_apple_playlists_show_with_their_songs(
         "updatePlaylist", playlistId=f"pl-{rock}", songIdToAdd="amt-111", songIndexToRemove=1
     )
     assert added.await_args is not None
-    assert added.await_args.args == (rock, ["apple_music://track/111"])
+    assert added.await_args.args[:2] == (rock, ["apple_music://track/111"])
+    assert added.await_args.args[2]
     assert removed.await_args is not None
-    assert removed.await_args.args == (rock, (2,))
+    assert removed.await_args.args[:2] == (rock, (2,))
+    assert removed.await_args.args[2]
     refused = await server.call("deletePlaylist", id=f"pl-{rock}")
     assert refused["error"]["code"] == 50
     # Apple playlists are read from MA's cache, except right after a change from the app
@@ -468,7 +471,9 @@ async def test_apple_only_favourites_are_starred(
 ) -> None:
     """A favourite in MA without a file shows in the app's starred songs as an Apple song."""
     added = await server.mass.music.tracks.add_item_to_library(_track("777", "Lucky Girl"))
-    await server.mass.music.tracks.set_favorite(added.item_id, True)
+    user = await server.mass.webserver.auth.get_user_by_username("dad")
+    assert user is not None
+    await server.mass.music.tracks.set_favorite(added.item_id, True, [user.user_id])
     favourite = await server.mass.music.tracks.get_library_item(added.item_id)
     # MA leaves out items of a provider that isn't loaded (the fake Apple Music here)
     monkeypatch.setattr(
@@ -490,10 +495,12 @@ async def test_playlist_change_date_follows_its_songs(
     hits = await _add_apple_playlist(server, "p.hits", "Alternative Hits", True)
     songs: list[Any] = [TRACKS["111"].__class__.from_dict(TRACKS["111"].to_dict())]
 
-    async def _tracks(item_id: str, _provider: str, force_refresh: bool = False) -> Any:  # noqa: ARG001
+    async def _tracks(
+        _item_id: str, _provider: str, _force_refresh: bool = False, **_kwargs: Any
+    ) -> list[Any]:
         for position, song in enumerate(songs, start=1):
             song.position = position
-            yield song
+        return songs
 
     monkeypatch.setattr(server.mass.music.playlists, "tracks", _tracks)
     first = (await server.call("getPlaylist", id=f"pl-{hits}"))["playlist"]

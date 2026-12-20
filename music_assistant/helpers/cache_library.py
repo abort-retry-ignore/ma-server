@@ -67,7 +67,7 @@ class CacheLibrary:
         async with self._locks.setdefault(item_id, asyncio.Lock()):
             try:
                 await self._publish(item_id, track)
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 self.cache.logger.warning("Could not publish cached audio of %s: %s", item_id, err)
         for delay in (5, 120):
             self.cache.provider.mass.call_later(
@@ -86,7 +86,7 @@ class CacheLibrary:
                 if resolved := await self.cache._resolve_entry(item_id):
                     if resolved[0].get("location") == "library":
                         await self._index(item_id, resolved[1], refresh=True)
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 self.cache.logger.warning("Could not index metadata for %s: %s", item_id, err)
 
     async def refresh_cover(self, item_id: str) -> None:
@@ -96,7 +96,7 @@ class CacheLibrary:
                 if resolved := await self.cache._resolve_entry(item_id):
                     if resolved[0].get("location") == "library":
                         await self._index(item_id, resolved[1], refresh=True)
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001
                 self.cache.logger.warning("Could not index cover for %s: %s", item_id, err)
 
     async def _publish(self, item_id: str, track: Track | None) -> None:

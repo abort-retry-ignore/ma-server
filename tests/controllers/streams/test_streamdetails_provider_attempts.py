@@ -244,6 +244,7 @@ def _music_provider(instance: str, has_slot: bool = True) -> MagicMock:
     """
     provider = MagicMock(spec=MusicProvider)
     provider.has_available_stream_slot = has_slot
+    provider.playing_elsewhere = AsyncMock(return_value=None)
     provider.get_stream_details = AsyncMock(
         return_value=_streamdetails(ITEM_ID, MediaType.SOUND_EFFECT, instance)
     )
@@ -720,9 +721,8 @@ def _local_first_audio() -> tuple[StreamsAudio, MagicMock, MagicMock, QueueItem]
     """Set up a streamed track with a known local library mapping."""
     local_id, remote_id = "filesystem_local--local", "tidal--remote"
     local, remote = _music_provider(local_id), _music_provider(remote_id)
-    local.is_streaming_provider = False
-    remote.is_streaming_provider = True
     audio = _audio({local_id: local, remote_id: remote}, mode=StreamSourceMode.PREFER_LOCAL)
+    local.is_streaming_provider = False
     cast("MagicMock", audio.mass).music.providers = [local, remote]
     local_map = _mapping(local_id, "Artist/Album/song.mp3")
     remote_map = _mapping(remote_id, "remote", ContentType.FLAC)

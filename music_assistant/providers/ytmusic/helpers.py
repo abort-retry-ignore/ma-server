@@ -22,7 +22,11 @@ from ytmusicapi.exceptions import YTMusicError, YTMusicServerError
 from ytmusicapi.models.content.enums import PlaylistSortOrder
 
 from music_assistant.constants import MASS_LOGGER_NAME
-from music_assistant.helpers.throttle_retry import Throttler, ThrottlerManager, throttle_with_retries
+from music_assistant.helpers.throttle_retry import (
+    Throttler,
+    ThrottlerManager,
+    throttle_with_retries,
+)
 from music_assistant.models.music_provider import ARTIST_ALBUMS_LIMIT
 from music_assistant.providers.ytmusic.constants import (
     UPLOAD_ALBUM_ID_PREFIX,

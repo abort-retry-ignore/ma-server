@@ -148,8 +148,8 @@ class PlaylistBook:
             back empty (an Apple hiccup), so an app doesn't keep an empty copy.
         """
         result: list[tuple[int, IndexedTrack | Track | None]] = []
-        async for item in self.mass.music.playlists.tracks(
-            str(playlist_id), "library", force_refresh=refresh
+        for item in await self.mass.music.playlists.tracks(
+            str(playlist_id), "library", force_refresh=refresh, limit=None
         ):
             song = self._playable(item)
             position = int(getattr(item, "position", 0) or len(result) + 1)

@@ -610,8 +610,10 @@ def test_a_long_name_is_cut_on_a_character_boundary() -> None:
     assert len(Path(path).stem.encode()) <= 110
 
 
-async def _upstream_key(_self: Any, license_url: str, key_id: bytes, uri: str, item_id: str) -> str:
-    del license_url, key_id, uri, item_id
+async def _upstream_key(
+    _self: Any, license_url: str, key_id: bytes, uri: str, item_id: str, adam_id: str
+) -> str:
+    del license_url, key_id, uri, item_id, adam_id
     return "abc123"
 
 
@@ -710,6 +712,12 @@ async def test_the_provider_hands_a_track_download_to_the_cache() -> None:
 
     provider = object.__new__(CachingAppleMusicProvider)
     provider.caching_streams = MagicMock(stream_track_and_store=_audio)
+
+    async def _not_implemented(_streamdetails: StreamDetails) -> AsyncGenerator[bytes]:
+        raise NotImplementedError
+        yield b""  # type: ignore[unreachable]
+
+    provider.live_radio_manager = MagicMock(get_audio_stream=_not_implemented)
     track = StreamDetails(
         item_id="1",
         provider=INSTANCE,
@@ -775,9 +783,9 @@ async def test_a_key_function_without_a_key_id_still_plays_without_the_cache(
     """If upstream renames what the key id is taken from, playing goes on, only uncached."""
 
     async def _renamed_upstream_key(
-        _self: Any, license_url: str, kid: bytes, uri: str, item_id: str
+        _self: Any, license_url: str, kid: bytes, uri: str, item_id: str, adam_id: str
     ) -> str:
-        del license_url, kid, uri, item_id
+        del license_url, kid, uri, item_id, adam_id
         return "abc123"
 
     manager, _ = _stream_manager(await _cache(tmp_path), monkeypatch)

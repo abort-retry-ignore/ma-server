@@ -101,8 +101,8 @@ from .audio_cache import (
 )
 from .constants import UPLOAD_ALBUM_ID_PREFIX, UPLOAD_ARTIST_ID_PREFIX
 from .helpers import (
-    YTMSearchFilter,
     YTM_STREAM_THROTTLER,
+    YTMSearchFilter,
     add_remove_playlist_tracks,
     convert_to_netscape,
     determine_recommendation_icon,

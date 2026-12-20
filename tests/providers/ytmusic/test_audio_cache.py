@@ -36,7 +36,7 @@ from music_assistant.providers.ytmusic.audio_cache import (
     provider_cache_root,
     selected_extension,
 )
-from music_assistant.providers.ytmusic.helpers import YTM_THROTTLER, _run_ytmusic
+from music_assistant.providers.ytmusic.helpers import YTM_STREAM_THROTTLER, _run_ytmusic
 
 INSTANCE = "ytmusic--test"
 ITEM_ID = "abc12345678"
@@ -564,10 +564,11 @@ async def test_stream_and_metadata_requests_share_throttling() -> None:
     provider._netscape_cookie = ""
     provider._po_token_server_url = "http://localhost:4416"
     provider._yt_dlp_module = MagicMock(YoutubeDL=FakeYoutubeDL)
-    with patch.object(YTM_THROTTLER, "acquire", AsyncMock()) as acquire:
+    with patch.object(YTM_STREAM_THROTTLER, "acquire", AsyncMock()) as acquire:
         assert await _run_ytmusic(lambda: "ok") == "ok"
         assert (await provider._get_stream_format(ITEM_ID))["format_id"] == "141"
-    assert acquire.await_count == 2
+    # ytmusicapi calls have their own throttle upstream; the stream-url extraction adds one
+    assert acquire.await_count == 1
 
 
 @pytest.mark.parametrize("premium_check", [False, True])
@@ -601,7 +602,7 @@ async def test_format_selection_options_are_separate_from_premium_check(
     provider._netscape_cookie = ""
     provider._po_token_server_url = "http://localhost:4416"
     provider._yt_dlp_module = MagicMock(YoutubeDL=FakeYoutubeDL)
-    with patch.object(YTM_THROTTLER, "acquire", AsyncMock()):
+    with patch.object(YTM_STREAM_THROTTLER, "acquire", AsyncMock()):
         await provider._get_stream_format(ITEM_ID, require_login=premium_check)
     if premium_check:
         assert selectors_seen == ["m4a/bestaudio"]
