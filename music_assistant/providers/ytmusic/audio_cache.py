@@ -58,6 +58,7 @@ _UNSAFE_NAME = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 _CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$")
 _DOWNLOAD_TIMEOUT = ClientTimeout(total=None, sock_connect=15, sock_read=60)
 _STALE_PART_SECONDS = 3600
+_MAX_NOTED_TRACKS = 200
 # byte range fetched per request; YouTube throttles long responses, not short ones
 _RANGE_SIZE = 1024 * 1024
 _COVER_RETRY_SECONDS = 3600
@@ -134,6 +135,7 @@ class YoutubeAudioCache:
             else None
         )
         self._cover_attempts: dict[str, float] = {}
+        self._noted_tracks: dict[str, Track] = {}
 
     async def setup(self) -> bool:
         """Prepare the cache directory and report whether it is usable."""
@@ -298,12 +300,28 @@ class YoutubeAudioCache:
                 base_class=Track,
                 allow_expired_cache=True,
             )
-            return track if isinstance(track, Track) else None
+            if isinstance(track, Track):
+                return track
         except (MusicAssistantError, OSError, ValueError) as err:
             self.logger.debug(
                 "Could not read cached YouTube Music metadata for %s: %s", item_id, err
             )
-            return None
+        return self._noted_tracks.get(item_id)
+
+    def note_track(self, item_id: str, track: Track) -> None:
+        """
+        Remember the details of a track that is about to be cached.
+
+        Use it for a track that is not in the library, such as one only on a playlist, so its
+        cached file still gets an artist, album and title.
+
+        :param item_id: The YouTube Music video id of the track.
+        :param track: The track as the caller already has it, such as from a playlist listing.
+        """
+        self._noted_tracks.pop(item_id, None)
+        self._noted_tracks[item_id] = track
+        while len(self._noted_tracks) > _MAX_NOTED_TRACKS:
+            del self._noted_tracks[next(iter(self._noted_tracks))]
 
     def library_relative_path(self, track: Track, item_id: str, entry: dict[str, Any]) -> str:
         """Return the library filename based on the latest known track metadata."""
@@ -421,6 +439,7 @@ class YoutubeAudioCache:
         except Exception as err:  # noqa: BLE001
             self.logger.warning("Could not cache YouTube Music track %s: %s", item_id, err)
         finally:
+            self._noted_tracks.pop(item_id, None)
             await self._remove(part)
             await self._remove(remuxed)
 

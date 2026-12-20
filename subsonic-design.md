@@ -669,6 +669,10 @@ flight at a time. Progress, failures and a summary are on the task in MA's Backg
 page, where it can also be run now, retried or cancelled. Library index rebuilds are held back
 for the whole batch and run once when it finishes.
 
+A YouTube track that is only on a playlist is in neither the library nor MA's cache, so the task
+hands the YouTube cache the track as the playlist listed it before the download. Without that the
+file was stored as `Unknown Artist/Unknown Album` and never reached the local library.
+
 Running a pass now: `scripts/cache_playlists.py` queues the task over MA's API (the token comes
 from HA's `secrets.yaml`) and follows progress, the newest log line, the report and failures
 until it finishes; `--status` only reports the current state and `--trigger` queues a run and

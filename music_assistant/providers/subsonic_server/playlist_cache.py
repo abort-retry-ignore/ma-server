@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from music_assistant_models.enums import MediaType
 from music_assistant_models.errors import MusicAssistantError
 from music_assistant_models.helpers import create_uri
+from music_assistant_models.media_items import Track
 
 from music_assistant.constants import DB_TABLE_FAVORITES
 from music_assistant.controllers.tasks import (
@@ -76,6 +77,8 @@ class _Work:
 
     catalogue_id: str
     name: str
+    # the track as the playlist listed it, for a cache that can't look it up itself
+    track: Track | None = None
 
 
 class PlaylistCacheWarmer:
@@ -173,6 +176,13 @@ class PlaylistCacheWarmer:
             update_current_task_progress_from_index(number, total, f"Caching {entry.name}")
             if await self._is_cached(entry.catalogue_id):
                 continue
+            if (
+                entry.track is not None
+                and self._youtube_cache is not None
+                and is_youtube_id(entry.catalogue_id)
+            ):
+                # a track that is only on a playlist is in neither the library nor MA's cache
+                self._youtube_cache.note_track(entry.catalogue_id[len(YOUTUBE_MARK) :], entry.track)
             try:
                 await self.server.catalog.ensure_file(entry.catalogue_id, PLAYLIST_CACHE_USER)
                 saved += 1
@@ -200,7 +210,11 @@ class PlaylistCacheWarmer:
             return None
         if self.server.catalog.is_blocked(catalogue_id) or await self._is_cached(catalogue_id):
             return None
-        return _Work(catalogue_id, str(getattr(item, "name", "") or catalogue_id))
+        return _Work(
+            catalogue_id,
+            str(getattr(item, "name", "") or catalogue_id),
+            item if isinstance(item, Track) else None,
+        )
 
     async def _favourite_work(self, row: Mapping[str, Any]) -> _Work | None:
         """

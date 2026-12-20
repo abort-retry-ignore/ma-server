@@ -403,6 +403,32 @@ async def test_later_cached_metadata_publishes_without_a_service_request(tmp_pat
         provider.get_track.assert_not_called()
 
 
+async def test_noted_track_names_a_track_the_library_does_not_know(tmp_path: Path) -> None:
+    """A track noted before its download is cached and published with its details."""
+    source = tmp_path / "source.m4a"
+    _make_audio(source, "aac")
+    data = source.read_bytes()
+    library = tmp_path / "library"
+    playlist_track = _track()
+    playlist_track.provider = INSTANCE
+    playlist_track.item_id = ITEM_ID
+    async with _source(data) as (url, session, requests):
+        provider = _provider(session)
+        cache = YoutubeAudioCache(provider, str(tmp_path / "cache"), str(library))
+        assert await cache.setup()
+        cache.note_track(ITEM_ID, playlist_track)
+        download = YoutubeDownload(url=url, source_format="m4a", extension="m4a")
+        _ = [chunk async for chunk in cache.stream_and_store(ITEM_ID, download)]
+        published = await cache.lookup(ITEM_ID)
+        assert published is not None
+        assert Path(published[0]) == library / "Artist" / "Album" / "03 Song.m4a"
+        entry = (Path(cache._index_dir) / f"{ITEM_ID}.json").read_text()
+        assert '"title": "Song"' in entry
+        assert await cache.get_cached_track(ITEM_ID) is None
+        assert len(requests) == 1
+        provider.get_track.assert_not_called()
+
+
 async def test_publication_links_the_exact_youtube_mapping_and_preserves_cover(
     tmp_path: Path,
 ) -> None:

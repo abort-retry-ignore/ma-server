@@ -23,6 +23,12 @@ playback that starts at a seek position uses the normal remote stream rather tha
 track. Podcasts are not cached. A valid cached track plays locally without resolving a new YouTube
 stream; missing or failed local audio falls back to the provider.
 
+A cached track takes its artist, album and title from the library, from MA's cached track details,
+or from the details a caller hands over with `note_track` just before the download (the Subsonic
+playlist cache does this for tracks that are only on a playlist). None of these costs a request to
+YouTube. A track with none of them stays in the cache folder under `Unknown Artist/Unknown Album`
+and is not published.
+
 Published files receive track tags, album artwork, and available metadata and lyrics sidecars using
 MA's normal cached and throttled metadata pipeline. Existing or user-edited files are not replaced.
 The cache index and sidecar-ownership records must be kept when clearing temporary cached copies.

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from music_assistant_models.errors import MusicAssistantError
+from music_assistant_models.media_items import Track
 
 from music_assistant.providers.subsonic_server import playlist_cache
 from music_assistant.providers.subsonic_server.constants import (
@@ -82,9 +83,9 @@ def test_is_human_playlist() -> None:
     """Made or shared playlists count; canned service lists and MA's generated ones do not."""
     assert is_human_playlist(_row("Mine"))
     assert is_human_playlist(_row("Mobile MA", domain="builtin"))
-    assert is_human_playlist(_row("Shared", owner="Joao Salomao", editable=False))
+    assert is_human_playlist(_row("Shared", owner="A Friend", editable=False))
     assert is_human_playlist(
-        _row("Shared on YouTube", domain="ytmusic", owner="Caveguy22", editable=False)
+        _row("Shared on YouTube", domain="ytmusic", owner="Some Channel", editable=False)
     )
     assert not is_human_playlist(_row("Replay 2015", owner="Apple Music for Sam", editable=False))
     assert not is_human_playlist(_row("Favourite Songs", owner="me", editable=False))
@@ -109,12 +110,13 @@ class _FakeCatalog:
         :param blocked: Catalogue ids blocked as the wrong song.
         """
         self.saved: list[tuple[str, str]] = []
+        self.noted: list[tuple[str, Any]] = []
         self.cached = cached or set()
         self.blocked = blocked or set()
         self.audio_cache = SimpleNamespace(lookup_clear=self._lookup_clear)
         self.provider = SimpleNamespace()
         self.youtube: Any | None = SimpleNamespace(
-            _audio_cache=SimpleNamespace(lookup=self._lookup_youtube)
+            _audio_cache=SimpleNamespace(lookup=self._lookup_youtube, note_track=self._note_youtube)
         )
 
     async def _lookup_clear(self, item_id: str) -> str | None:
@@ -132,6 +134,15 @@ class _FakeCatalog:
         :param item_id: The YouTube Music id.
         """
         return (f"/cache/{item_id}.m4a", "m4a") if item_id in self.cached else None
+
+    def _note_youtube(self, item_id: str, track: Any) -> None:
+        """
+        Record the details a YouTube Music track is noted with before its download.
+
+        :param item_id: The YouTube Music id.
+        :param track: The track as the playlist listed it.
+        """
+        self.noted.append((item_id, track))
 
     def _streams(self) -> Any:
         """Return the object holding the Apple Music audio cache."""
@@ -167,7 +178,7 @@ class _FakeServer:
     def __init__(
         self,
         rows: list[dict[str, Any]],
-        tracks: dict[int, list[SimpleNamespace]],
+        tracks: dict[int, list[Any]],
         catalog: _FakeCatalog,
         local: set[str] | None = None,
         favourites: list[dict[str, Any]] | None = None,
@@ -217,7 +228,7 @@ class _FakeServer:
         self.read.append(int(item_id))
         return self._tracks.get(int(item_id), [])
 
-    def _playable(self, item: SimpleNamespace) -> Any:
+    def _playable(self, item: Any) -> Any:
         """
         Return the local track of an item, like PlaylistBook._playable does.
 
@@ -272,8 +283,10 @@ async def test_warmer_caches_only_human_playlist_tracks(
         _row("Mine", item_id=1),
         _row("Replay 2015", owner="Apple Music for Sam", editable=False, item_id=2),
         _row("500 Random tracks", domain="builtin", editable=False, item_id=3),
-        _row("Shared", owner="Joao Salomao", editable=False, item_id=4),
-        _row("Shared on YouTube", domain="ytmusic", owner="Caveguy22", editable=False, item_id=5),
+        _row("Shared", owner="A Friend", editable=False, item_id=4),
+        _row(
+            "Shared on YouTube", domain="ytmusic", owner="Some Channel", editable=False, item_id=5
+        ),
     ]
     tracks = {
         1: [
@@ -316,6 +329,20 @@ async def test_warmer_caches_only_human_playlist_tracks(
     # index rebuilds are held back for the whole batch and one is scheduled at the end
     assert server.resumed == 1
     assert server.deferred is True
+
+
+@pytest.mark.usefixtures("fake_sleep")
+async def test_warmer_gives_the_youtube_cache_the_playlist_track() -> None:
+    """A YouTube track only on a playlist reaches the cache with the details the playlist has."""
+    catalog = _FakeCatalog()
+    on_youtube = Track(item_id="yt", provider=YOUTUBE, name="On YouTube", provider_mappings=set())
+    on_apple = Track(item_id="apple", provider=APPLE, name="On Apple", provider_mappings=set())
+    rows = [_row("Shared on YouTube", domain="ytmusic", owner="Some Channel", editable=False)]
+    server = _FakeServer(rows, {1: [on_youtube, on_apple]}, catalog)
+    await PlaylistCacheWarmer(server).run()  # type: ignore[arg-type]
+
+    assert catalog.saved == [("y.yt", PLAYLIST_CACHE_USER), ("apple", PLAYLIST_CACHE_USER)]
+    assert catalog.noted == [("yt", on_youtube)]
 
 
 async def test_warmer_caches_favourites(fake_sleep: AsyncMock) -> None:
