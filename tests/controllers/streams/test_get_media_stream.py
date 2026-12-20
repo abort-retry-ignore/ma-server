@@ -1678,6 +1678,25 @@ async def test_provider_capacity_error_from_ffmpeg_feeder_remains_typed(
 
 
 @pytest.mark.asyncio
+async def test_source_error_does_not_reveal_the_audio_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failing source must not hand a service's audio URL to whoever sees the error."""
+    url = "https://example.invalid/audio?secret=value"
+    _FeederErrorFFMpeg.error = RuntimeError(f"403, message='Forbidden', url='{url}'")
+    monkeypatch.setattr(audio_mod, "FFMpeg", _FeederErrorFFMpeg)
+    audio = _make_audio_controller()
+
+    with pytest.raises(AudioError) as err:
+        await _drain(audio.get_media_stream(_seekable_streamdetails(), _make_pcm_format()))
+
+    assert url not in str(err.value)
+    assert "403, message='Forbidden', url='<URL>'" in str(err.value)
+    assert err.value.__cause__ is None
+    assert err.value.__suppress_context__
+
+
+@pytest.mark.asyncio
 async def test_custom_audio_source_failure_survives_ffmpeg_path(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

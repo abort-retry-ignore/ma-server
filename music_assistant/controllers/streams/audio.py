@@ -4855,6 +4855,11 @@ class StreamsAudio:
                 raise
             # dump the last 10 lines of the log in case of an unclean exit
             logger.warning(mask_ffmpeg_log("\n".join(list(ffmpeg_proc.log_history)[-10:])))
+            # a client can be shown this error (the Subsonic server answers with it), so a
+            # service's audio URL in it is masked and the error that still holds it not chained
+            error_text = mask_ffmpeg_log(str(err))
+            if error_text != str(err):
+                raise AudioError(f"Error while streaming: {error_text}") from None
             raise AudioError(f"Error while streaming: {err}") from err
         finally:
             for fd in pass_fds:
