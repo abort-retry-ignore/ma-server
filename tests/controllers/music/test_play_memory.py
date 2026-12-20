@@ -319,6 +319,31 @@ async def test_memory_survives_a_restart(tmp_path: pathlib.Path) -> None:
     await reopened.close()
 
 
+async def test_a_second_setup_starts_over(tmp_path: pathlib.Path) -> None:
+    """Setting the memory up again closes the open database and registers the commands once."""
+    mass = _make_mass(tmp_path)
+    memory = await _setup_memory(mass)
+    commands = mass.register_api_command.call_count
+    await memory.remember(
+        _track("111", "apple_music--abc", "Anvil of Crom", "Basil Poledouris"),
+        seconds_played=200,
+        fully_played=True,
+    )
+
+    await memory.setup()
+
+    assert mass.register_api_command.return_value.call_count == commands
+    await memory.block_track(_track("222", "apple_music--abc", "Anvil of Chrome"))
+    adjusted = await memory.adjust_search_results(
+        "anvil of chrome",
+        [MediaType.TRACK],
+        5,
+        SearchResults(tracks=[_track("222", "apple_music--abc", "Anvil of Chrome")]),
+    )
+    assert [t.name for t in adjusted.tracks] == ["Anvil of Crom"]
+    await memory.close()
+
+
 async def test_new_memory_is_seeded_from_the_playlog(tmp_path: pathlib.Path) -> None:
     """Tracks the playlog shows as heard are remembered, keyed by their library uri."""
     mass = _make_mass(tmp_path)

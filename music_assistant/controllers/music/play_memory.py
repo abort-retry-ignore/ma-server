@@ -98,6 +98,10 @@ class PlayMemory:
 
     async def setup(self) -> None:
         """Open the database, load the memory and register the API commands."""
+        # the music controller can be set up again while the previous connection is open
+        await self.close()
+        self._heard.clear()
+        self._blocked.clear()
         db = DatabaseConnection(os.path.join(self.mass.storage_path, DB_FILE))
         await db.setup(cache_size_kib=2048, mmap_size_bytes=0)
         await db.execute(
