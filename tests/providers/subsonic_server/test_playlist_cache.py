@@ -86,7 +86,7 @@ def test_is_human_playlist() -> None:
     assert is_human_playlist(
         _row("Shared on YouTube", domain="ytmusic", owner="Caveguy22", editable=False)
     )
-    assert not is_human_playlist(_row("Replay 2015", owner="Apple Music for Igor", editable=False))
+    assert not is_human_playlist(_row("Replay 2015", owner="Apple Music for Sam", editable=False))
     assert not is_human_playlist(_row("Favourite Songs", owner="me", editable=False))
     assert not is_human_playlist(
         _row("Liked Music", domain="ytmusic", owner="YouTube Music", editable=False)
@@ -270,7 +270,7 @@ async def test_warmer_caches_only_human_playlist_tracks(
     catalog = _FakeCatalog(cached={"cached"}, blocked={"blocked"})
     rows = [
         _row("Mine", item_id=1),
-        _row("Replay 2015", owner="Apple Music for Igor", editable=False, item_id=2),
+        _row("Replay 2015", owner="Apple Music for Sam", editable=False, item_id=2),
         _row("500 Random tracks", domain="builtin", editable=False, item_id=3),
         _row("Shared", owner="Joao Salomao", editable=False, item_id=4),
         _row("Shared on YouTube", domain="ytmusic", owner="Caveguy22", editable=False, item_id=5),
