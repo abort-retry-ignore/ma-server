@@ -136,8 +136,8 @@ async def _apple_file(ctx: RequestContext, item_id: str) -> web.StreamResponse:
     :param item_id: The catalogue track id.
     """
     catalog = ctx.server.catalog
-    if is_icloud_id(item_id):
-        return await _icloud_stream(ctx, item_id)
+    if is_icloud_id(item_id) and (response := await _icloud_stream(ctx, item_id)) is not None:
+        return response
     started = time.monotonic()
     path = await catalog.ensure_file(item_id, ctx.user_id)
     waited = time.monotonic() - started
@@ -156,11 +156,11 @@ async def _apple_file(ctx: RequestContext, item_id: str) -> web.StreamResponse:
     return web.FileResponse(path, headers=headers)
 
 
-async def _icloud_stream(ctx: RequestContext, item_id: str) -> web.StreamResponse:
+async def _icloud_stream(ctx: RequestContext, item_id: str) -> web.StreamResponse | None:
     """
-    Pass a song that only lives in the iCloud library through from Apple, ranges included.
+    Pass an uploaded or matched library song through from Apple, ranges included.
 
-    Such songs are not encrypted, so they need no saving first.
+    Returns None for a library song that Apple serves encrypted, which has to be saved first.
 
     :param ctx: The request context.
     :param item_id: The Apple Music track id ("i.…").
@@ -173,6 +173,8 @@ async def _icloud_stream(ctx: RequestContext, item_id: str) -> web.StreamRespons
     session = ctx.server.mass.http_session
     for fresh in (False, True):
         url = await catalog.icloud_url(item_id, fresh=fresh)
+        if url is None:
+            return None
         async with session.request(request.method, url, headers=headers) as upstream:
             if upstream.status in (401, 403, 404, 410) and not fresh:
                 # the link expired: ask Apple for a new one

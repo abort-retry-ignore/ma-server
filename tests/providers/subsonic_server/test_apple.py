@@ -464,6 +464,25 @@ async def test_icloud_song_passes_through_with_ranges(
         await runner.cleanup()
 
 
+async def test_encrypted_library_song_is_saved_first(
+    server: Server,  # noqa: F811
+    apple: FakeStreams,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A library song that Apple serves encrypted is saved once, then sent as a file."""
+    song_id = "i.ABC123"
+    monkeypatch.setitem(TRACKS, song_id, _track(song_id, "Withdrawn From The Catalogue"))
+    audio = b"apple-audio-" + song_id.encode() * 100
+    for method in ("stream", "download"):
+        full = await server.get(method, id=f"amt-{song_id}")
+        assert full.status == 200
+        assert await full.read() == audio
+    part = await server.get("stream", id=f"amt-{song_id}", headers={"Range": "bytes=0-4"})
+    assert part.status == 206
+    assert await part.read() == audio[:5]
+    assert apple.saves == 1
+
+
 @pytest.mark.usefixtures("apple")
 async def test_apple_only_favourites_are_starred(
     server: Server,  # noqa: F811

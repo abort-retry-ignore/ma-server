@@ -101,7 +101,7 @@ def is_youtube_id(item_id: str) -> bool:
 
 def is_icloud_id(item_id: str) -> bool:
     """
-    Return whether an Apple Music track id is a song that only lives in the iCloud library.
+    Return whether an Apple Music track id is a song of the user's own library.
 
     :param item_id: The Apple Music track id.
     """
@@ -197,11 +197,13 @@ class AppleCatalog:
         """
         return self._images.get(cover_id)
 
-    async def icloud_url(self, item_id: str, fresh: bool = False) -> str:
+    async def icloud_url(self, item_id: str, fresh: bool = False) -> str | None:
         """
-        Return the download link of a song that only lives in the iCloud library.
+        Return the download link of an uploaded or matched library song.
 
-        Such songs are not encrypted; the link is reused for a while to spare Apple requests.
+        None means the song has no such link and has to come from ``ensure_file``: a purchase,
+        or a song whose catalogue version was withdrawn. A link is reused for a while to spare
+        Apple requests.
 
         :param item_id: The Apple Music track id ("i.…").
         :param fresh: Ask Apple for a new link.
@@ -214,7 +216,7 @@ class AppleCatalog:
         except MusicAssistantError as err:
             raise SubsonicError(ERR_GENERIC, f"Apple Music: {err}") from err
         if details.stream_type != StreamType.HTTP or not details.path:
-            raise SubsonicError(ERR_GENERIC, "This song can't be played")
+            return None
         self._icloud_urls[item_id] = (time.monotonic() + ICLOUD_URL_TTL, str(details.path))
         return str(details.path)
 
